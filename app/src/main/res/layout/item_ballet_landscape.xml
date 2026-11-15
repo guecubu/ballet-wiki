@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="6dp"
-    app:cardBackgroundColor="@color/ballet_surface_container"
+    app:cardBackgroundColor="@color/ballet_surface_container_lowest"
     app:cardCornerRadius="16dp"
     app:cardElevation="0dp"
     app:strokeColor="@color/ballet_stroke_outline"
@@ -18,7 +18,7 @@
         <!-- Left Image: Minimum portrait width (130dp, 3:4) for vertical photos, wider (160dp, 1:1) for wider/square photos, centerCrop -->
         <ImageView
             android:id="@+id/ivCover"
-            android:layout_width="130dp"
+            android:layout_width="150dp"
             android:layout_height="0dp"
             android:contentDescription="@string/app_name"
             android:scaleType="centerCrop"

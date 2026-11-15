@@ -4,81 +4,84 @@ import com.google.gson.JsonElement
 import com.google.gson.annotations.SerializedName
 
 data class BalletDto(
-    @SerializedName("id")
-    val id: Int,
+        @SerializedName("id")
+        val id: Int,
 
-    @SerializedName("title")
-    val title: String,
+        @SerializedName("title")
+        val title: String,
 
-    @SerializedName("original_title")
-    val originalTitle: String? = null,
+        @SerializedName("original_title")
+        val originalTitle: String? = null,
 
-    @SerializedName("composer")
-    val composer: String,
+        @SerializedName("composer")
+        val composer: String,
 
-    @SerializedName("original_choreographer")
-    val originalChoreographer: String? = null,
+        @SerializedName("original_choreographer")
+        val originalChoreographer: String? = null,
 
-    @SerializedName("premiere_year")
-    val premiereYear: Int,
+        @SerializedName("premiere_year")
+        val premiereYear: Int,
 
-    @SerializedName("premiere_location")
-    val premiereLocation: String? = null,
+        @SerializedName("premiere_location")
+        val premiereLocation: String? = null,
 
-    @SerializedName("acts")
-    val acts: Int = 0,
+        @SerializedName("acts")
+        val acts: Int = 0,
 
-    @SerializedName("style")
-    val style: String? = null,
+        @SerializedName("style")
+        val style: String? = null,
 
-    @SerializedName("epoch_period")
-    val epochPeriod: String? = null,
+        @SerializedName("epoch_period")
+        val epochPeriod: String? = null,
 
-    @SerializedName("difficulty_level")
-    val difficultyLevel: String? = null,
+        @SerializedName("difficulty_level")
+        val difficultyLevel: String? = null,
 
-    @SerializedName("schools")
-    val schools: List<String>? = null,
+        @SerializedName("schools")
+        val schools: List<String>? = null,
 
-    @SerializedName("traditions")
-    val traditions: List<String>? = null,
+        @SerializedName("traditions")
+        val traditions: List<String>? = null,
 
-    @SerializedName("genre")
-    val genre: List<String>? = null,
+        @SerializedName("genre")
+        val genre: List<String>? = null,
 
-    @SerializedName("synopsis")
-    val synopsis: String? = null,
+        @SerializedName("synopsis")
+        val synopsis: String? = null,
 
-    @SerializedName("history_and_evolution")
-    val historyAndEvolution: String? = null,
+        @SerializedName("history_and_evolution")
+        val historyAndEvolution: String? = null,
 
-    @SerializedName("characters")
-    val characters: List<String>? = null,
+        @SerializedName("characters")
+        val characters: List<String>? = null,
 
-    @SerializedName("key_variations")
-    val keyVariations: List<String>? = null,
+        @SerializedName("key_variations")
+        val keyVariations: List<String>? = null,
 
-    @SerializedName("historical_performances")
-    val historicalPerformances: List<HistoricalPerformanceDto>? = null,
+        @SerializedName("historical_performances")
+        val historicalPerformances: List<HistoricalPerformanceDto>? = null,
 
-    @SerializedName("prominent_companies")
-    val prominentCompanies: List<ProminentCompanyDto>? = null,
+        @SerializedName("prominent_companies")
+        val prominentCompanies: List<ProminentCompanyDto>? = null,
 
-    @SerializedName("cover_image")
-    val coverImage: String? = null,
+        @SerializedName("multimedia")
+        val multimedia: MultimediaDto? = null,
+                    )
+//    @SerializedName("cover_image")
+//    val coverImage: String? = null,
+//
+//    @SerializedName("cover_aspect_ratio")
+//    val coverAspectRatio: Double? = null,
 
-    @SerializedName("cover_aspect_ratio")
-    val coverAspectRatio: Double? = null,
-
-    @SerializedName("multimedia")
-    private val rawMultimedia: MultimediaDto? = null,
-                    ) {
-    val multimedia: MultimediaDto?
-        get() = rawMultimedia ?: coverImage?.let { MultimediaDto(coverImageUrl = it) }
-
-    val effectiveCoverAspectRatio: Double?
-        get() = coverAspectRatio ?: multimedia?.coverAspectRatio
-}
+//    @SerializedName("multimedia")
+//    private val rawMultimedia: MultimediaDto? = null,
+//                    ) {
+//    val multimedia: MultimediaDto?
+//        get() = rawMultimedia ?: coverImage?.let { MultimediaDto(coverImageUrl = it) }
+//
+//    val effectiveCoverAspectRatio: Double?
+//        get() = coverAspectRatio ?: multimedia?.coverAspectRatio
+//}
 
 data class HistoricalPerformanceDto(
     @SerializedName("year")

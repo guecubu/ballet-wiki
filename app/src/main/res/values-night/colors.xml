@@ -5,9 +5,9 @@
     <!-- ============================================================== -->
     <!-- Superficies Oscuras (Obsidiana Teatral) -->
     <color name="ballet_window_background">#121113</color>
-    <color name="ballet_surface_container">#1C1A1E</color>
+    <color name="ballet_surface_container">#1F121A</color>
     <color name="ballet_surface_variant">#2A262D</color>
-    <color name="ballet_surface_container_lowest">#121114</color>
+    <color name="ballet_surface_container_lowest">#372E1C</color>
     <color name="ballet_surface_container_high">#3F2745</color>
 
     <!-- Tipografía -->
@@ -32,10 +32,12 @@
     <color name="ballet_stroke_outline">#4DE2A96B</color>
 
     <!-- Scrim Oscuro Original -->
-    <color name="ballet_scrim_gradient_center">#66DEA468</color>
-    <color name="ballet_scrim_gradient_end">#1C1A1E</color>
+    <color name="ballet_scrim_gradient_center">#66A07A4C</color>
+    <color name="ballet_scrim_gradient_end">#1F121A</color>
     <color name="ballet_scrim_gradient_center_detail">#40F5D6B3</color>
     <color name="ballet_scrim_gradient_end_detail">#E2A96B</color>
+    <color name="ballet_scrim_gradient_hero_center">#8C421D26</color>
+    <color name="ballet_scrim_gradient_hero_end">#421D26</color>
 
     <!-- ============================================================== -->
     <!-- CAPA 2: TOKENS SEMÁNTICOS DE COMPONENTE (SÓLO REFERENCIAS @)   -->

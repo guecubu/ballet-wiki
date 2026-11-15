@@ -19,11 +19,13 @@ object CoilImageLoader {
         return imageLoader ?: synchronized(this) {
             imageLoader ?: run {
                 val okHttpClient = OkHttpClient.Builder()
+                        .followRedirects(true)
+                        .followSslRedirects(true)
                         .addInterceptor { chain ->
                             val request = chain.request().newBuilder()
                                     .header(
                                             "User-Agent",
-                                            "BalletReference/1.0 (Android App; contact@ballet-wiki.com)"
+                                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 BalletReference/1.0"
                                            )
                                     .build()
                             chain.proceed(request)
@@ -74,17 +76,27 @@ fun ImageView.loadUrlWithThumbnail(
         placeholderResId: Int = R.drawable.bg_image_placeholder
                                   ) {
     this.dispose()
-    val targetUrl = highResUrl?.takeIf { it.isNotBlank() } ?: thumbnailUrl
-    if (targetUrl.isNullOrBlank()) {
+    val primaryUrl = highResUrl?.takeIf { it.isNotBlank() } ?: thumbnailUrl
+    if (primaryUrl.isNullOrBlank()) {
         setImageResource(placeholderResId)
         return
     }
-    this.load(targetUrl, CoilImageLoader.get(context)) {
+    val fallbackUrl = thumbnailUrl?.takeIf { it.isNotBlank() && it != primaryUrl }
+    this.load(primaryUrl, CoilImageLoader.get(context)) {
         crossfade(300)
         placeholder(placeholderResId)
         error(placeholderResId)
-        thumbnailUrl?.takeIf { it.isNotBlank() }?.let { thumb ->
-            placeholderMemoryCacheKey(thumb)
+        if (!fallbackUrl.isNullOrBlank()) {
+            placeholderMemoryCacheKey(fallbackUrl)
+            listener(
+                    onError = { _, _ ->
+                        this@loadUrlWithThumbnail.load(fallbackUrl, CoilImageLoader.get(context)) {
+                            crossfade(200)
+                            placeholder(placeholderResId)
+                            error(placeholderResId)
+                        }
+                    }
+                    )
         }
     }
 }

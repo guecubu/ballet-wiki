@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="6dp"
-    app:cardBackgroundColor="@color/ballet_surface_container"
+    app:cardBackgroundColor="@color/ballet_rose_container"
     app:cardCornerRadius="16dp"
     app:cardElevation="0dp"
     app:strokeColor="@color/ballet_stroke_outline"
@@ -32,7 +32,7 @@
             android:id="@+id/view_scrim_overlay"
             android:layout_width="0dp"
             android:layout_height="0dp"
-            android:background="@drawable/scrim_card_bottom"
+            android:background="@drawable/scrim_card_hero_bottom"
             app:layout_constraintBottom_toBottomOf="@id/ivCover"
             app:layout_constraintEnd_toEndOf="@id/ivCover"
             app:layout_constraintStart_toStartOf="@id/ivCover"
@@ -96,6 +96,24 @@
             app:layout_constraintTop_toBottomOf="@id/ivCover"
             tools:text="Le Lac des cygnes" />
 
+        <!-- Original Title -->
+        <TextView
+            android:id="@+id/tvOriginalTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/bodoni_moda"
+            android:maxLines="1"
+            android:textColor="@color/ballet_text_medium_emphasis"
+            android:textSize="13sp"
+            android:textStyle="italic"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/tvTitle"
+            tools:text="Lebedinoye ozero" />
+
         <!-- Composer -->
         <TextView
             android:id="@+id/tvComposer"
@@ -104,12 +122,11 @@
             android:layout_marginHorizontal="16dp"
             android:layout_marginTop="4dp"
             android:ellipsize="end"
-            android:maxLines="1"
             android:textColor="@color/ballet_text_medium_emphasis"
             android:textSize="12sp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/tvTitle"
+            app:layout_constraintTop_toBottomOf="@+id/tvOriginalTitle"
             tools:text="P.I. Tchaïkovski" />
 
         <!-- Divider -->

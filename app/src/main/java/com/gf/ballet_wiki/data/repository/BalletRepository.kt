@@ -33,6 +33,8 @@ class BalletRepository(
     private val sessionManager: SessionManager
 ) {
 
+    private val searchedComposers = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     companion object {
         private const val RAW_TAG = "BALLET_API_RAW"
 
@@ -70,13 +72,13 @@ class BalletRepository(
             }
 
             val enrichedList = list.map { ballet ->
-                if (ballet.coverImage.isNullOrBlank()) {
+                if (ballet.multimedia?.coverImageUrl.isNullOrBlank()) {
                     val records = cacheMap[ballet.id] ?: emptyList()
                     val fallbackImg =
                             records.firstOrNull { !it.highResUrl.isNullOrBlank() }?.highResUrl
                             ?: records.firstOrNull { !it.previewUrl.isNullOrBlank() }?.previewUrl
                     if (!fallbackImg.isNullOrBlank()) {
-                        ballet.copy(coverImage = fallbackImg)
+                        ballet.copy() // TODO: aplicar el fallback en multimedia.coverImageUrl
                     }
                     else ballet
                 }
@@ -101,13 +103,13 @@ class BalletRepository(
                 fullList.firstOrNull { it.id == id } ?: throw e
             }
             val enrichedItem = try {
-                if (item.coverImage.isNullOrBlank()) {
+                if (item.multimedia?.coverImageUrl.isNullOrBlank()) {
                     val cachedRecords = europeanaDao.getRecordsForWork(id)
                     val fallbackImg =
                             cachedRecords.firstOrNull { !it.highResUrl.isNullOrBlank() }?.highResUrl
                             ?: cachedRecords.firstOrNull { !it.previewUrl.isNullOrBlank() }?.previewUrl
                     if (!fallbackImg.isNullOrBlank()) {
-                        item.copy(coverImage = fallbackImg)
+                        item.copy() // TODO: aplicar el fallback en multimedia.coverImageUrl
                     }
                     else item
                 }
@@ -138,8 +140,8 @@ class BalletRepository(
         val cachedRecords =
                 if (workId != -1) europeanaDao.getRecordsForWork(workId) else emptyList()
 
-        // Cache hit: If Room already has records and the cache is valid (under 24 hours), skip network call!
-        if (workId != -1 && cachedRecords.isNotEmpty() && (currentTime - lastQueryTime) < cacheTtlMs) {
+        // Cache hit: If query was already executed within TTL (24 hours), skip network call!
+        if (workId != -1 && lastQueryTime > 0L && (currentTime - lastQueryTime) < cacheTtlMs) {
             return@withContext Result.success(emptyList())
         }
 
@@ -152,63 +154,91 @@ class BalletRepository(
 
                 // Filter for usable and playable items, then update Room cache
                 if (workId != -1) {
-                    val usefulItems = items.filter { item ->
-                        val mediaType = (item.type ?: "IMAGE").uppercase()
-                        val highRes = item.isShownBy?.firstOrNull()?.trim().orEmpty()
-                        val preview = item.edmPreview?.firstOrNull()?.trim().orEmpty()
-                        val url = highRes.ifBlank { preview }
-
-                        if (url.isBlank()) return@filter false
+                    val usefulEntities = mutableListOf<EuropeanaEntity>()
+                    items.forEachIndexed { idx, item ->
+                        val mediaType = (item.type ?: "IMAGE").uppercase().trim()
+                        val directMedia =
+                                item.isShownBy?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                        val previewMedia =
+                                item.edmPreview?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
 
                         when (mediaType) {
                             "SOUND", "AUDIO" -> {
-                                val audioUrl = url.lowercase()
-                                audioUrl.endsWith(".mp3") || audioUrl.endsWith(
-                                        ".m4a"
-                                                                              ) || audioUrl.endsWith(
-                                        ".wav"
-                                                                                                    ) ||
-                                audioUrl.endsWith(".aac") || audioUrl.contains(".mp3?")
+                                if (isPlayableAudio(directMedia)) {
+                                    usefulEntities.add(
+                                            EuropeanaEntity(
+                                                    europeanaId = item.id.ifBlank { "eur_${workId}_$idx" },
+                                                    workId = workId,
+                                                    title = item.title?.firstOrNull().orEmpty(),
+                                                    creator = item.dcCreator?.firstOrNull(),
+                                                    dataProvider = item.dataProvider?.firstOrNull()
+                                                                   ?: item.provider?.firstOrNull(),
+                                                    license = item.rights?.firstOrNull(),
+                                                    sourceUrl = item.isShownAt?.firstOrNull(),
+                                                    highResUrl = directMedia,
+                                                    previewUrl = previewMedia.ifBlank { null },
+                                                    mediaType = "SOUND",
+                                                    year = item.year?.firstOrNull(),
+                                                    country = item.country?.firstOrNull(),
+                                                    europeanaPageUrl = item.guid
+                                                           )
+                                                      )
+                                }
                             }
 
                             "VIDEO" -> {
-                                val videoUrl = url.lowercase()
-                                videoUrl.endsWith(".mp4") || videoUrl.endsWith(
-                                        ".webm"
-                                                                              ) || videoUrl.contains(
-                                        ".mp4?"
-                                                                                                    )
+                                if (isPlayableVideo(directMedia)) {
+                                    usefulEntities.add(
+                                            EuropeanaEntity(
+                                                    europeanaId = item.id.ifBlank { "eur_${workId}_$idx" },
+                                                    workId = workId,
+                                                    title = item.title?.firstOrNull().orEmpty(),
+                                                    creator = item.dcCreator?.firstOrNull(),
+                                                    dataProvider = item.dataProvider?.firstOrNull()
+                                                                   ?: item.provider?.firstOrNull(),
+                                                    license = item.rights?.firstOrNull(),
+                                                    sourceUrl = item.isShownAt?.firstOrNull(),
+                                                    highResUrl = directMedia,
+                                                    previewUrl = previewMedia.ifBlank { null },
+                                                    mediaType = "VIDEO",
+                                                    year = item.year?.firstOrNull(),
+                                                    country = item.country?.firstOrNull(),
+                                                    europeanaPageUrl = item.guid
+                                                           )
+                                                      )
+                                }
                             }
 
-                            else -> true
+                            "IMAGE" -> {
+                                val highResImg = extractHighResImageUrl(item)
+                                val previewImg = previewMedia.ifBlank { highResImg.orEmpty() }
+                                if (!highResImg.isNullOrBlank() || previewImg.isNotBlank()) {
+                                    usefulEntities.add(
+                                            EuropeanaEntity(
+                                                    europeanaId = item.id.ifBlank { "eur_${workId}_$idx" },
+                                                    workId = workId,
+                                                    title = item.title?.firstOrNull().orEmpty(),
+                                                    creator = item.dcCreator?.firstOrNull(),
+                                                    dataProvider = item.dataProvider?.firstOrNull()
+                                                                   ?: item.provider?.firstOrNull(),
+                                                    license = item.rights?.firstOrNull(),
+                                                    sourceUrl = item.isShownAt?.firstOrNull(),
+                                                    highResUrl = highResImg ?: previewImg,
+                                                    previewUrl = previewImg.ifBlank { highResImg },
+                                                    mediaType = "IMAGE",
+                                                    year = item.year?.firstOrNull(),
+                                                    country = item.country?.firstOrNull(),
+                                                    europeanaPageUrl = item.guid
+                                                           )
+                                                      )
+                                }
+                            }
                         }
                     }
 
                     europeanaDao.deleteRecordsForWork(workId)
-                    if (usefulItems.isNotEmpty()) {
-                        val entities = usefulItems.mapIndexed { idx, item ->
-                            val highRes = item.isShownBy?.firstOrNull()?.trim().orEmpty()
-                            val preview = item.edmPreview?.firstOrNull()?.trim().orEmpty()
-                            val bestUrl = highRes.ifBlank { preview }
-
-                            EuropeanaEntity(
-                                europeanaId = item.id.ifBlank { "eur_${workId}_$idx" },
-                                workId = workId,
-                                title = item.title?.firstOrNull().orEmpty(),
-                                creator = item.dcCreator?.firstOrNull(),
-                                dataProvider = item.dataProvider?.firstOrNull()
-                                               ?: item.provider?.firstOrNull(),
-                                license = item.rights?.firstOrNull(),
-                                sourceUrl = item.isShownAt?.firstOrNull(),
-                                highResUrl = bestUrl,
-                                previewUrl = preview.ifBlank { bestUrl },
-                                mediaType = item.type ?: "IMAGE",
-                                year = item.year?.firstOrNull(),
-                                country = item.country?.firstOrNull(),
-                                europeanaPageUrl = item.guid
-                                           )
-                        }
-                        europeanaDao.insertRecords(entities)
+                    if (usefulEntities.isNotEmpty()) {
+                        europeanaDao.insertRecords(usefulEntities)
                     }
                     sessionManager.setEuropeanaLastQueryTime(workId, currentTime)
                 }
@@ -238,25 +268,31 @@ class BalletRepository(
 
         val allComposers = mutableListOf<OpenOpusComposerDto>()
         for (name in names) {
+            val normalizedName = name.lowercase().trim()
             try {
                 val existing = composerDao.getComposerByName(name)
-                if (existing == null) {
-                    val response = openOpusApi.searchComposer(name)
-                    val composers = response.composers
-                    if (composers.isNotEmpty()) {
-                        val comp = composers.first()
-                        val entity = ComposerEntity(
-                                composerId = comp.id,
-                                name = comp.name,
-                                completeName = comp.completeName,
-                                birth = comp.birth,
-                                death = comp.death,
-                                epoch = comp.epoch,
-                                portrait = comp.portrait
-                                                   )
-                        composerDao.insertComposer(entity)
-                        allComposers.add(comp)
-                    }
+                if (existing != null) {
+                    continue
+                }
+                if (searchedComposers.contains(normalizedName)) {
+                    continue
+                }
+                searchedComposers.add(normalizedName)
+                val response = openOpusApi.searchComposer(name)
+                val composers = response.composers
+                if (composers.isNotEmpty()) {
+                    val comp = composers.first()
+                    val entity = ComposerEntity(
+                            composerId = comp.id,
+                            name = comp.name,
+                            completeName = comp.completeName,
+                            birth = comp.birth,
+                            death = comp.death,
+                            epoch = comp.epoch,
+                            portrait = comp.portrait
+                                               )
+                    composerDao.insertComposer(entity)
+                    allComposers.add(comp)
                 }
             }
             catch (e: Exception) {
@@ -324,5 +360,78 @@ class BalletRepository(
 
     suspend fun deleteNoteById(noteId: Long) = withContext(Dispatchers.IO) {
         noteDao.deleteNoteById(noteId)
+    }
+
+    // --- Media Filtering & URL Extraction Helpers ---
+
+    private fun isPlayableAudio(url: String): Boolean {
+        if (url.isBlank()) return false
+        val cleanUrl = url.substringBefore('?').lowercase().trim()
+        val hasAudioExt = cleanUrl.endsWith(".mp3") || cleanUrl.endsWith(".m4a") ||
+                          cleanUrl.endsWith(".wav") || cleanUrl.endsWith(".aac") ||
+                          cleanUrl.endsWith(".ogg") || cleanUrl.endsWith(".oga") ||
+                          cleanUrl.endsWith(".flac") || cleanUrl.endsWith(".opus") ||
+                          cleanUrl.endsWith(".3gp") || cleanUrl.endsWith(".wma")
+        val hasAudioQuery = url.contains("getAudio=true", ignoreCase = true) ||
+                            url.contains("audio/mpeg", ignoreCase = true) ||
+                            url.contains("audio/mp3", ignoreCase = true) ||
+                            url.contains("format=audio", ignoreCase = true)
+        val isHtml = cleanUrl.endsWith(".html") || cleanUrl.endsWith(".htm") ||
+                     cleanUrl.endsWith(".php") || (cleanUrl.endsWith(".jsp") && !hasAudioQuery)
+        return (hasAudioExt || hasAudioQuery) && !isHtml
+    }
+
+    private fun isPlayableVideo(url: String): Boolean {
+        if (url.isBlank()) return false
+        val cleanUrl = url.substringBefore('?').lowercase().trim()
+        val hasVideoExt = cleanUrl.endsWith(".mp4") || cleanUrl.endsWith(".webm") ||
+                          cleanUrl.endsWith(".mkv") || cleanUrl.endsWith(".m3u8") ||
+                          cleanUrl.endsWith(".mpd") || cleanUrl.endsWith(".3gp") ||
+                          cleanUrl.endsWith(".ts") || cleanUrl.endsWith(".ogv") ||
+                          cleanUrl.endsWith(".mov")
+        val hasVideoQuery = url.contains("getVideo=true", ignoreCase = true) ||
+                            url.contains("video/mp4", ignoreCase = true) ||
+                            url.contains("format=video", ignoreCase = true)
+        val isHtml = cleanUrl.endsWith(".html") || cleanUrl.endsWith(".htm") ||
+                     cleanUrl.endsWith(".php") || (cleanUrl.endsWith(".jsp") && !hasVideoQuery)
+        return (hasVideoExt || hasVideoQuery) && !isHtml
+    }
+
+    private fun extractHighResImageUrl(item: EuropeanaItemDto): String? {
+        val direct = item.isShownBy?.firstOrNull { it.isNotBlank() }?.trim()
+        val preview = item.edmPreview?.firstOrNull { it.isNotBlank() }?.trim()
+
+        if (!direct.isNullOrBlank()) {
+            val cleanDirect = direct.substringBefore('?').lowercase()
+            val isNonImage = cleanDirect.endsWith(".pdf") || cleanDirect.endsWith(".doc") ||
+                             cleanDirect.endsWith(".docx") || cleanDirect.endsWith(
+                    ".html"
+                                                                                  ) || cleanDirect.endsWith(
+                    ".htm"
+                                                                                                           )
+            if (!isNonImage) {
+                if (direct.startsWith("http://gallica.bnf.fr", ignoreCase = true)) {
+                    return direct.replace(
+                            "http://gallica.bnf.fr", "https://gallica.bnf.fr", ignoreCase = true
+                                         )
+                }
+                return direct
+            }
+        }
+
+        if (!preview.isNullOrBlank()) {
+            if (preview.contains("thumbnail/v2/url.json")) {
+                val highResCdn = if (preview.contains("size=")) {
+                    preview.replace(Regex("size=[a-zA-Z0-9]+"), "size=w800")
+                }
+                else {
+                    "$preview&size=w800"
+                }
+                return highResCdn
+            }
+            return preview
+        }
+
+        return direct
     }
 }

@@ -17,10 +17,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.gf.ballet_wiki.R
 import com.gf.ballet_wiki.adapters.MediaGalleryAdapter
+import com.gf.ballet_wiki.data.local.ComposerEntity
 import com.gf.ballet_wiki.data.local.EuropeanaEntity
 import com.gf.ballet_wiki.data.remote.dto.BalletDto
 import com.gf.ballet_wiki.data.repository.BalletRepository
@@ -30,6 +34,7 @@ import com.gf.ballet_wiki.utils.DateStyle
 import com.gf.ballet_wiki.utils.TranslationManager
 import com.gf.ballet_wiki.utils.fixAllMaterialCardsRecursively
 import com.gf.ballet_wiki.utils.loadUrl
+import com.gf.ballet_wiki.utils.loadUrlWithThumbnail
 import com.gf.ballet_wiki.utils.toLocalizedDate
 import com.google.android.material.chip.Chip
 import kotlinx.coroutines.launch
@@ -129,7 +134,7 @@ class DetailActivity : AppCompatActivity() {
                 // Load extra composer info from Open Opus
                 loadOpenOpusInfo(ballet.composer)
 
-                // Load extra images from Europeana
+                // Load extra images and playable media from Europeana
                 val europeanaTerm = ballet.multimedia?.europeanaSearchTerm
                 if (!europeanaTerm.isNullOrBlank()) {
                     loadEuropeanaInfo(europeanaTerm)
@@ -602,125 +607,157 @@ class DetailActivity : AppCompatActivity() {
 
     private fun loadOpenOpusInfo(composerName: String) {
         lifecycleScope.launch {
-            repository.searchComposer(composerName)
-            val cachedComposers = repository.getCachedComposers(composerName)
-            if (cachedComposers.isNotEmpty()) {
-                binding.groupComposer.visibility = View.VISIBLE
-                val primaryComposer = cachedComposers.firstOrNull { !it.portrait.isNullOrBlank() }
-                                      ?: cachedComposers.first()
-                if (cachedComposers.size == 1) {
-                    val comp = cachedComposers.first()
-                    binding.tvOpenOpusHeader.text = comp.completeName
-                    val b = comp.birth.toLocalizedDate(DateStyle.YEAR_ONLY)
-                    val d = comp.death.toLocalizedDate(DateStyle.YEAR_ONLY)
-                    binding.tvOpenOpusInfo.text = when {
-                        b.isNotBlank() && d.isNotBlank() -> "$b - $d"
-                        b.isNotBlank() -> b
-                        else -> ""
-                    }
-                    binding.ivComposer.loadUrl(comp.portrait)
-                }
-                else {
-                    val names = cachedComposers.joinToString(", ") { it.name }
-                    binding.tvOpenOpusHeader.text = names
-                    binding.tvOpenOpusInfo.text =
-                            getString(R.string.compiled_music_format, cachedComposers.size)
-                    binding.ivComposer.loadUrl(primaryComposer.portrait)
-                }
+            val localComposers = repository.getCachedComposers(composerName)
+            if (localComposers.isNotEmpty()) {
+                displayComposerInfo(localComposers)
             }
-            else {
+
+            repository.searchComposer(composerName)
+            val updatedComposers = repository.getCachedComposers(composerName)
+            if (updatedComposers.isNotEmpty() && updatedComposers != localComposers) {
+                displayComposerInfo(updatedComposers)
+            }
+            else if (updatedComposers.isEmpty()) {
                 binding.groupComposer.visibility = View.GONE
             }
         }
     }
 
-    private fun loadEuropeanaInfo(searchTerm: String) {
-        lifecycleScope.launch {
-            repository.getEuropeanaImages(searchTerm, workId)
-            val cachedRecords = repository.getCachedEuropeanaRecords(workId)
-            if (cachedRecords.isNotEmpty()) {
-                val images =
-                        cachedRecords.filter { it.mediaType.equals("IMAGE", ignoreCase = true) }
-                val sounds = cachedRecords.filter {
-                    it.mediaType.equals("SOUND", ignoreCase = true) || it.mediaType.equals(
-                            "AUDIO", ignoreCase = true
-                                                                                          )
+    private fun displayComposerInfo(cachedComposers: List<ComposerEntity>) {
+        if (cachedComposers.isNotEmpty()) {
+            binding.groupComposer.visibility = View.VISIBLE
+            val primaryComposer = cachedComposers.firstOrNull { !it.portrait.isNullOrBlank() }
+                                  ?: cachedComposers.first()
+            if (cachedComposers.size == 1) {
+                val comp = cachedComposers.first()
+                binding.tvOpenOpusHeader.text = comp.completeName
+                val b = comp.birth.toLocalizedDate(DateStyle.YEAR_ONLY)
+                val d = comp.death.toLocalizedDate(DateStyle.YEAR_ONLY)
+                binding.tvOpenOpusInfo.text = when {
+                    b.isNotBlank() && d.isNotBlank() -> "$b - $d"
+                    b.isNotBlank() -> b
+                    else -> ""
                 }
-                val videos =
-                        cachedRecords.filter { it.mediaType.equals("VIDEO", ignoreCase = true) }
-
-                val hasImages = images.isNotEmpty()
-                val playableSounds = sounds.filter { sound ->
-                    val url = sound.highResUrl?.lowercase()?.trim().orEmpty()
-                    url.endsWith(".mp3") || url.endsWith(".m4a") || url.endsWith(
-                            ".wav"
-                                                                                ) || url.endsWith(
-                            ".aac"
-                                                                                                 ) || url.contains(
-                            ".mp3?"
-                                                                                                                  )
-                }
-                val hasAudio = playableSounds.isNotEmpty()
-                val hasVideos = videos.isNotEmpty()
-
-                val hasAnyMedia = hasImages || hasAudio || hasVideos
-                binding.tvEuropeanaHeader.isVisible = hasAnyMedia
-
-                if (hasImages) {
-                    binding.tvImageGalleryHeader.visibility = View.VISIBLE
-                    binding.rvMediaGallery.visibility = View.VISIBLE
-                    val adapter = MediaGalleryAdapter { item ->
-                        val zoomUrl = item.highResUrl ?: item.previewUrl
-                        showImageZoomDialog(zoomUrl, europeanaItem = item)
-                    }
-                    binding.rvMediaGallery.adapter = adapter
-                    adapter.submitList(images)
-                }
-                else {
-                    binding.tvImageGalleryHeader.visibility = View.GONE
-                    binding.rvMediaGallery.visibility = View.GONE
-                }
-
-                if (hasAudio) {
-                    binding.layoutAudioSection.visibility = View.VISIBLE
-                    binding.cardAudioPlayer.visibility = View.VISIBLE
-                    setupAudioPlayer(playableSounds)
-                }
-                else {
-                    binding.layoutAudioSection.visibility = View.GONE
-                    binding.cardAudioPlayer.visibility = View.GONE
-                }
-
-                if (hasVideos) {
-                    binding.layoutVideoSection.visibility = View.VISIBLE
-                }
-                else {
-                    binding.layoutVideoSection.visibility = View.GONE
-                }
+                binding.ivComposer.loadUrl(comp.portrait)
             }
             else {
-                binding.tvEuropeanaHeader.visibility = View.GONE
-                binding.tvImageGalleryHeader.visibility = View.GONE
-                binding.rvMediaGallery.visibility = View.GONE
-                binding.layoutAudioSection.visibility = View.GONE
-                binding.cardAudioPlayer.visibility = View.GONE
-                binding.layoutVideoSection.visibility = View.GONE
+                val names = cachedComposers.joinToString(", ") { it.name }
+                binding.tvOpenOpusHeader.text = names
+                binding.tvOpenOpusInfo.text =
+                        getString(R.string.compiled_music_format, cachedComposers.size)
+                binding.ivComposer.loadUrl(primaryComposer.portrait)
+            }
+        }
+        else {
+            binding.groupComposer.visibility = View.GONE
+        }
+    }
+
+    private fun loadEuropeanaInfo(searchTerm: String) {
+        lifecycleScope.launch {
+            val localRecords = repository.getCachedEuropeanaRecords(workId)
+            if (localRecords.isNotEmpty()) {
+                displayEuropeanaRecords(localRecords)
+            }
+
+            repository.getEuropeanaImages(searchTerm, workId)
+            val updatedRecords = repository.getCachedEuropeanaRecords(workId)
+            if (updatedRecords.isNotEmpty() && updatedRecords != localRecords) {
+                displayEuropeanaRecords(updatedRecords)
+            }
+            else if (updatedRecords.isEmpty() && localRecords.isEmpty()) {
+                displayEuropeanaRecords(emptyList())
             }
         }
     }
 
+    private fun displayEuropeanaRecords(cachedRecords: List<EuropeanaEntity>) {
+        if (cachedRecords.isNotEmpty()) {
+            val images =
+                    cachedRecords.filter { it.mediaType.equals("IMAGE", ignoreCase = true) }
+            val sounds = cachedRecords.filter {
+                it.mediaType.equals("SOUND", ignoreCase = true) || it.mediaType.equals(
+                        "AUDIO", ignoreCase = true
+                                                                                      )
+            }
+            val videos =
+                    cachedRecords.filter { it.mediaType.equals("VIDEO", ignoreCase = true) }
+
+            val hasImages = images.isNotEmpty()
+            val playableSounds = sounds.filter { sound ->
+                val url = sound.highResUrl?.lowercase()?.trim().orEmpty()
+                url.endsWith(".mp3") || url.endsWith(".m4a") ||
+                url.endsWith(".wav") || url.endsWith(".aac") ||
+                url.endsWith(".ogg") || url.endsWith(".oga") ||
+                url.endsWith(".flac") || url.endsWith(".opus") ||
+                url.endsWith(".3gp") || url.endsWith(".wma") ||
+                url.contains("getaudio=true") || url.contains(".mp3?")
+            }
+            val hasAudio = playableSounds.isNotEmpty()
+            val hasVideos = videos.isNotEmpty()
+
+            val hasAnyMedia = hasImages || hasAudio || hasVideos
+            binding.tvEuropeanaHeader.isVisible = hasAnyMedia
+
+            if (hasImages) {
+                binding.tvImageGalleryHeader.visibility = View.VISIBLE
+                binding.rvMediaGallery.visibility = View.VISIBLE
+                val adapter = MediaGalleryAdapter { item ->
+                    val zoomUrl = item.highResUrl ?: item.previewUrl
+                    showImageZoomDialog(zoomUrl, europeanaItem = item)
+                }
+                binding.rvMediaGallery.adapter = adapter
+                adapter.submitList(images)
+            }
+            else {
+                binding.tvImageGalleryHeader.visibility = View.GONE
+                binding.rvMediaGallery.visibility = View.GONE
+            }
+
+            if (hasAudio) {
+                binding.layoutAudioSection.visibility = View.VISIBLE
+                binding.cardAudioPlayer.visibility = View.VISIBLE
+                setupAudioPlayer(playableSounds)
+            }
+            else {
+                binding.layoutAudioSection.visibility = View.GONE
+                binding.cardAudioPlayer.visibility = View.GONE
+            }
+
+            if (hasVideos) {
+                binding.layoutVideoSection.visibility = View.VISIBLE
+            }
+            else {
+                binding.layoutVideoSection.visibility = View.GONE
+            }
+        }
+        else {
+            binding.tvEuropeanaHeader.visibility = View.GONE
+            binding.tvImageGalleryHeader.visibility = View.GONE
+            binding.rvMediaGallery.visibility = View.GONE
+            binding.layoutAudioSection.visibility = View.GONE
+            binding.cardAudioPlayer.visibility = View.GONE
+            binding.layoutVideoSection.visibility = View.GONE
+        }
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun setupAudioPlayer(playableSounds: List<EuropeanaEntity>) {
         if (exoPlayer == null) {
-            exoPlayer = ExoPlayer.Builder(this).build().apply {
-                val mediaItems = playableSounds.mapNotNull {
-                    val url = it.highResUrl ?: it.previewUrl
-                    url?.let { u -> MediaItem.fromUri(u) }
-                }
-                if (mediaItems.isNotEmpty()) {
-                    setMediaItems(mediaItems)
-                    prepare()
-                }
+            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+                    .setUserAgent(
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 BalletReference/1.0"
+                                 )
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(20000)
+                    .setReadTimeoutMs(20000)
 
+            val mediaSourceFactory = DefaultMediaSourceFactory(this)
+                    .setDataSourceFactory(httpDataSourceFactory)
+
+            exoPlayer = ExoPlayer.Builder(this)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build().apply {
                 addListener(object : Player.Listener {
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         val currentIdx = currentMediaItemIndex
@@ -742,6 +779,30 @@ class DetailActivity : AppCompatActivity() {
                                                                   )
                     }
                 })
+            }
+        }
+
+        exoPlayer?.let { player ->
+            player.stop()
+            player.clearMediaItems()
+
+            val mediaItems = playableSounds.mapNotNull {
+                val url = it.highResUrl ?: it.previewUrl
+                url?.takeIf { u -> u.isNotBlank() }?.let { u ->
+                    val builder = MediaItem.Builder().setUri(u.toUri())
+                    if (u.contains("getAudio=true", ignoreCase = true) || u.contains(
+                                    "audio/mp3", ignoreCase = true
+                                                                                    )
+                    ) {
+                        builder.setMimeType(MimeTypes.AUDIO_MPEG)
+                    }
+                    builder.build()
+                }
+            }
+
+            if (mediaItems.isNotEmpty()) {
+                player.setMediaItems(mediaItems)
+                player.prepare()
             }
 
             if (playableSounds.isNotEmpty()) {
@@ -795,7 +856,10 @@ class DetailActivity : AppCompatActivity() {
         catch (e: Exception) {
             Log.e("BALLET_API_RAW", "PhotoView scale error: ${e.message}", e)
         }
-        dialogBinding.photoViewZoom.loadUrl(imageUrl)
+        dialogBinding.photoViewZoom.loadUrlWithThumbnail(
+                highResUrl = europeanaItem?.highResUrl ?: imageUrl,
+                thumbnailUrl = europeanaItem?.previewUrl ?: imageUrl
+                                                        )
 
         if (europeanaItem != null) {
             dialogBinding.tvZoomTitle.text =

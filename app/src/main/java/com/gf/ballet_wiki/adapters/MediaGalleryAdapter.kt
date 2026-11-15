@@ -38,8 +38,8 @@ class MediaGalleryAdapter(
                             R.string.europeana_archive_default
                                                                        )
 
-            val imageUrl = item.highResUrl ?: item.previewUrl
-            binding.ivMediaCover.loadUrl(imageUrl)
+            val displayThumbnail = item.previewUrl?.takeIf { it.isNotBlank() } ?: item.highResUrl
+            binding.ivMediaCover.loadUrl(displayThumbnail)
 
             binding.root.setOnClickListener {
                 onItemClick(item)

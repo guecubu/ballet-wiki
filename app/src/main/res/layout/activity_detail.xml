@@ -144,6 +144,7 @@
         android:id="@+id/nestedScrollContent"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:paddingHorizontal="4dp"
         android:layout_marginTop="-302dp"
         android:clipToPadding="false"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
@@ -465,7 +466,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="16dp"
+                android:paddingHorizontal="8dp"
                 android:paddingTop="12dp"
                 android:paddingBottom="48dp">
 
@@ -474,6 +475,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:layout_marginHorizontal="8dp"
                     app:cardBackgroundColor="@color/ballet_surface_container"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="2dp"
@@ -512,6 +514,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     app:cardBackgroundColor="@color/ballet_gold_container"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="3dp"
@@ -552,6 +555,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     android:visibility="gone"
                     android:forceHasOverlappingRendering="false"
                     app:cardBackgroundColor="@color/ballet_surface_container"
@@ -592,6 +596,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     app:cardBackgroundColor="@color/ballet_surface_container"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="2dp"
@@ -628,6 +633,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     app:cardBackgroundColor="@color/ballet_floating_chip_purple_light"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="2dp"
@@ -685,6 +691,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     android:visibility="gone"
                     app:cardBackgroundColor="@color/ballet_surface_container"
                     app:cardCornerRadius="20dp"
@@ -722,6 +729,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     android:visibility="gone"
                     app:cardBackgroundColor="@color/ballet_surface_container"
                     app:cardCornerRadius="20dp"
@@ -783,6 +791,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
+                    android:layout_marginHorizontal="8dp"
                     android:text="@string/section_europeana"
                     android:textAppearance="?attr/textAppearanceTitleMedium"
                     android:textStyle="bold"
@@ -794,6 +803,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
+                    android:layout_marginHorizontal="8dp"
                     android:text="@string/section_image_gallery"
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textStyle="bold"
@@ -803,7 +813,8 @@
                     android:id="@+id/rvMediaGallery"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginHorizontal="8dp"
+                    android:paddingVertical="8dp"
                     android:clipToPadding="false"
                     android:orientation="horizontal"
                     android:visibility="visible"
@@ -816,6 +827,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 
@@ -916,6 +928,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:layout_marginHorizontal="8dp"
                     android:orientation="vertical"
                     android:visibility="gone">
 
@@ -931,6 +944,9 @@
 
             </LinearLayout>
 
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="10dp" />
         </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>

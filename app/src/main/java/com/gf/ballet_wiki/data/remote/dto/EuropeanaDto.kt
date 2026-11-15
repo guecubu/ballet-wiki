@@ -38,10 +38,10 @@ data class EuropeanaItemDto(
     @SerializedName("edmPreview")
     val edmPreview: List<String>? = null,
 
-    @SerializedName("isShownAt")
+    @SerializedName("edmIsShownAt", alternate = ["isShownAt"])
     val isShownAt: List<String>? = null,
 
-    @SerializedName("isShownBy")
+    @SerializedName("edmIsShownBy", alternate = ["isShownBy"])
     val isShownBy: List<String>? = null,
 
     @SerializedName("rights")
