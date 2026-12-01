@@ -134,14 +134,13 @@ class BalletListAdapter(
                           ) {
         val context = root.context
 
-        // Title with translation (clean title in tvTitle, original in tvOriginalTitle always visible for uniform height)
+        // Title with translation (immediate title in tvTitle, updated on translation)
+        tvTitle.text = ballet.title
         TranslationManager.translate(
                 context = context,
                 originalText = ballet.title,
                 sourceLanguage = "en",
-                onTranslating = {
-                    tvTitle.text = context.getString(R.string.translating)
-                },
+                onTranslating = null,
                 onTranslated = { translatedTitle ->
                     tvTitle.text = translatedTitle
                     val orig = ballet.originalTitle?.trim().orEmpty()

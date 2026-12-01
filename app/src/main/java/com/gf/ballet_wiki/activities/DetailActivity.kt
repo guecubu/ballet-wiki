@@ -18,6 +18,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -51,6 +52,7 @@ class DetailActivity : AppCompatActivity() {
     private var workId: Int = -1
     private var currentBallet: BalletDto? = null
     private var exoPlayer: ExoPlayer? = null
+    private var videoExoPlayer: ExoPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,11 +127,14 @@ class DetailActivity : AppCompatActivity() {
     private fun loadBalletDetail() {
         showLoading()
         lifecycleScope.launch {
+            // Reset playable state on detail entry to ensure testing of playback errors and buffering is always possible
+            //repository.resetAudioPlayableState(workId)
+
             val result = repository.getBalletById(workId)
             result.onSuccess { ballet ->
                 currentBallet = ballet
-                bindBalletData(ballet)
                 showContent()
+                bindBalletData(ballet)
 
                 // Load extra composer info from Open Opus
                 loadOpenOpusInfo(ballet.composer)
@@ -203,13 +208,12 @@ class DetailActivity : AppCompatActivity() {
 
         // Modular Box 1: Genre (translated item by item)
         val rawGenres = ballet.genre.orEmpty().filter { it.isNotBlank() }
+        binding.tvValueGenre.text = if (rawGenres.isNotEmpty()) rawGenres.joinToString(" • ")
+        else (ballet.style ?: "Classical • Full-length")
         if (rawGenres.isNotEmpty()) {
             TranslationManager.translateList(this, rawGenres) { translatedGenres ->
                 binding.tvValueGenre.text = translatedGenres.joinToString(" • ")
             }
-        }
-        else {
-            binding.tvValueGenre.text = ballet.style ?: "Classical • Full-length"
         }
 
         // Modular Box 2: Tradition & Schools (Dynamic columns with inner pills, translated item by item)
@@ -221,13 +225,11 @@ class DetailActivity : AppCompatActivity() {
         val padV = (6 * density).toInt()
         val marginTopItem = (6 * density).toInt()
 
-        // Populate Traditions
-        TranslationManager.translateList(this, traditionsList) { translatedTraditions ->
-            val finalTraditions =
-                    translatedTraditions.ifEmpty { listOf(getString(R.string.unavailable)) }
-
-            binding.layoutTraditionItems.removeAllViews()
-            for ((index, item) in finalTraditions.withIndex()) {
+        // Helper function to render pills into container
+        fun renderPills(container: LinearLayout, items: List<String>) {
+            container.removeAllViews()
+            val listToRender = items.ifEmpty { listOf(getString(R.string.unavailable)) }
+            for ((index, item) in listToRender.withIndex()) {
                 val tv = TextView(this).apply {
                     text = item
                     setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
@@ -242,45 +244,33 @@ class DetailActivity : AppCompatActivity() {
                         if (index > 0) topMargin = marginTopItem
                     }
                 }
-                binding.layoutTraditionItems.addView(tv)
+                container.addView(tv)
             }
         }
 
-        // Populate Schools
-        TranslationManager.translateList(this, schoolsList) { translatedSchools ->
-            val finalSchools = translatedSchools.ifEmpty { listOf(getString(R.string.unavailable)) }
+        // Immediate initial render with original strings
+        renderPills(binding.layoutTraditionItems, traditionsList)
+        renderPills(binding.layoutSchoolsItems, schoolsList)
 
-            binding.layoutSchoolsItems.removeAllViews()
-            for ((index, item) in finalSchools.withIndex()) {
-                val tv = TextView(this).apply {
-                    text = item
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f)
-                    setTextColor(getColor(R.color.ballet_text_high_emphasis))
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    setBackgroundResource(R.drawable.bg_pill_item_inner)
-                    setPadding(padH, padV, padH, padV)
-                    layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                                                            ).apply {
-                        if (index > 0) topMargin = marginTopItem
-                    }
-                }
-                binding.layoutSchoolsItems.addView(tv)
-            }
+        // Populate Traditions asynchronously
+        TranslationManager.translateList(this, traditionsList) { translatedTraditions ->
+            renderPills(binding.layoutTraditionItems, translatedTraditions)
+        }
+
+        // Populate Schools asynchronously
+        TranslationManager.translateList(this, schoolsList) { translatedSchools ->
+            renderPills(binding.layoutSchoolsItems, translatedSchools)
         }
 
         // Modular Box 3: Premiere (location translated item by item splitting by comma)
         binding.tvLabelPremiere.text = getString(R.string.premiere_year_format, ballet.premiereYear)
         val rawLoc = ballet.premiereLocation.orEmpty()
+        binding.tvValuePremiere.text = rawLoc
         if (rawLoc.isNotBlank()) {
             val locParts = rawLoc.split(",").map { it.trim() }.filter { it.isNotBlank() }
             TranslationManager.translateList(this, locParts) { translatedLocs ->
                 binding.tvValuePremiere.text = translatedLocs.joinToString(", ")
             }
-        }
-        else {
-            binding.tvValuePremiere.text = ""
         }
 
         // Cover image & zoom click with Room fallback
@@ -310,22 +300,32 @@ class DetailActivity : AppCompatActivity() {
         // Favorite icon in toolbar
         updateFavoriteIcon(repository.isFavorite(workId))
 
+        // Immediate initial render for Synopsis & History
+        val rawSynopsis = ballet.synopsis.orEmpty()
+        binding.tvDetailSynopsis.text = rawSynopsis.ifBlank { getString(R.string.unavailable) }
+
+        val historyContent = ballet.historyAndEvolution.orEmpty()
+        binding.tvDetailHistory.text = historyContent.ifBlank { getString(R.string.unavailable) }
+
         // Translated Synopsis
-        TranslationManager.translate(
-                context = this, originalText = ballet.synopsis.orEmpty(), sourceLanguage = "en",
-                onTranslating = { binding.tvDetailSynopsis.text = getString(R.string.translating) },
-                onTranslated = { translatedSynopsis ->
-                    binding.tvDetailSynopsis.text = translatedSynopsis
-                })
+        if (rawSynopsis.isNotBlank()) {
+            TranslationManager.translate(
+                    context = this, originalText = rawSynopsis, sourceLanguage = "en",
+                    onTranslating = null,
+                    onTranslated = { translatedSynopsis ->
+                        binding.tvDetailSynopsis.text = translatedSynopsis
+                    })
+        }
 
         // Translated History
-        val historyContent = ballet.historyAndEvolution.orEmpty()
-        TranslationManager.translate(
-                context = this, originalText = historyContent, sourceLanguage = "en",
-                onTranslating = { binding.tvDetailHistory.text = getString(R.string.translating) },
-                onTranslated = { translatedHistory ->
-                    binding.tvDetailHistory.text = translatedHistory
-                })
+        if (historyContent.isNotBlank()) {
+            TranslationManager.translate(
+                    context = this, originalText = historyContent, sourceLanguage = "en",
+                    onTranslating = null,
+                    onTranslated = { translatedHistory ->
+                        binding.tvDetailHistory.text = translatedHistory
+                    })
+        }
 
         // Historical Performances Card (Vertical Timeline with Alternating Item Backgrounds)
         val performances = ballet.historicalPerformances.orEmpty()
@@ -657,16 +657,37 @@ class DetailActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val localRecords = repository.getCachedEuropeanaRecords(workId)
             if (localRecords.isNotEmpty()) {
+                binding.cardEuropeanaStatus.visibility = View.GONE
                 displayEuropeanaRecords(localRecords)
+            }
+            else {
+                binding.tvEuropeanaHeader.visibility = View.VISIBLE
+                binding.cardEuropeanaStatus.alpha = 1f
+                binding.cardEuropeanaStatus.visibility = View.VISIBLE
             }
 
             repository.getEuropeanaImages(searchTerm, workId)
             val updatedRecords = repository.getCachedEuropeanaRecords(workId)
-            if (updatedRecords.isNotEmpty() && updatedRecords != localRecords) {
-                displayEuropeanaRecords(updatedRecords)
+            if (updatedRecords.isNotEmpty()) {
+                binding.cardEuropeanaStatus.animate()
+                        .alpha(0f)
+                        .setDuration(300L)
+                        .withEndAction {
+                            binding.cardEuropeanaStatus.visibility = View.GONE
+                            displayEuropeanaRecords(updatedRecords)
+                        }
+                        .start()
             }
-            else if (updatedRecords.isEmpty() && localRecords.isEmpty()) {
-                displayEuropeanaRecords(emptyList())
+            else {
+                binding.cardEuropeanaStatus.animate()
+                        .alpha(0f)
+                        .setDuration(300L)
+                        .withEndAction {
+                            binding.cardEuropeanaStatus.visibility = View.GONE
+                            binding.tvEuropeanaHeader.visibility = View.GONE
+                            displayEuropeanaRecords(emptyList())
+                        }
+                        .start()
             }
         }
     }
@@ -676,12 +697,16 @@ class DetailActivity : AppCompatActivity() {
             val images =
                     cachedRecords.filter { it.mediaType.equals("IMAGE", ignoreCase = true) }
             val sounds = cachedRecords.filter {
-                it.mediaType.equals("SOUND", ignoreCase = true) || it.mediaType.equals(
+                (it.mediaType.equals("SOUND", ignoreCase = true) || it.mediaType.equals(
                         "AUDIO", ignoreCase = true
-                                                                                      )
+                                                                                       )) && it.isPlayable
             }
             val videos =
-                    cachedRecords.filter { it.mediaType.equals("VIDEO", ignoreCase = true) }
+                    cachedRecords.filter {
+                        it.mediaType.equals(
+                                "VIDEO", ignoreCase = true
+                                           ) && it.isPlayable
+                    }
 
             val hasImages = images.isNotEmpty()
             val playableSounds = sounds.filter { sound ->
@@ -693,8 +718,16 @@ class DetailActivity : AppCompatActivity() {
                 url.endsWith(".3gp") || url.endsWith(".wma") ||
                 url.contains("getaudio=true") || url.contains(".mp3?")
             }
+            val playableVideos = videos.filter { video ->
+                val url = video.highResUrl?.lowercase()?.trim().orEmpty()
+                url.endsWith(".mp4") || url.endsWith(".webm") ||
+                url.endsWith(".mkv") || url.endsWith(".m3u8") ||
+                url.endsWith(".mpd") || url.endsWith(".3gp") ||
+                url.endsWith(".ts") || url.endsWith(".ogv") ||
+                url.endsWith(".mov") || url.contains("getvideo=true")
+            }
             val hasAudio = playableSounds.isNotEmpty()
-            val hasVideos = videos.isNotEmpty()
+            val hasVideos = playableVideos.isNotEmpty()
 
             val hasAnyMedia = hasImages || hasAudio || hasVideos
             binding.tvEuropeanaHeader.isVisible = hasAnyMedia
@@ -726,6 +759,7 @@ class DetailActivity : AppCompatActivity() {
 
             if (hasVideos) {
                 binding.layoutVideoSection.visibility = View.VISIBLE
+                setupVideoPlayer(playableVideos)
             }
             else {
                 binding.layoutVideoSection.visibility = View.GONE
@@ -743,6 +777,12 @@ class DetailActivity : AppCompatActivity() {
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun setupAudioPlayer(playableSounds: List<EuropeanaEntity>) {
+        if (playableSounds.isEmpty()) {
+            binding.layoutAudioSection.visibility = View.GONE
+            binding.cardAudioPlayer.visibility = View.GONE
+            return
+        }
+
         if (exoPlayer == null) {
             val httpDataSourceFactory = DefaultHttpDataSource.Factory()
                     .setUserAgent(
@@ -770,13 +810,93 @@ class DetailActivity : AppCompatActivity() {
                             binding.tvAudioProvider.text = track.dataProvider ?: getString(
                                     R.string.europeana_sounds_default
                                                                                           )
+                            binding.ivAudioThumbnail.loadUrl(track.previewUrl)
+                        }
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        when (playbackState) {
+                            Player.STATE_BUFFERING -> {
+                                binding.tvAudioStatus.text = getString(R.string.audio_buffering)
+                                binding.tvAudioStatus.isVisible = true
+                                binding.btnAudioPlayPause.isEnabled = false
+                                binding.btnAudioPlayPause.alpha = 0.5f
+                                binding.btnAudioPlayPause.setImageResource(
+                                        android.R.drawable.ic_menu_rotate
+                                                                          )
+                            }
+
+                            Player.STATE_READY -> {
+                                binding.tvAudioStatus.isVisible = false
+                                binding.btnAudioPlayPause.isEnabled = true
+                                binding.btnAudioPlayPause.alpha = 1.0f
+                                val isPlaying = exoPlayer?.isPlaying == true
+                                binding.btnAudioPlayPause.setImageResource(
+                                        if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+                                                                          )
+                            }
+
+                            Player.STATE_ENDED -> {
+                                binding.tvAudioStatus.isVisible = false
+                                binding.btnAudioPlayPause.isEnabled = true
+                                binding.btnAudioPlayPause.alpha = 1.0f
+                                binding.btnAudioPlayPause.setImageResource(
+                                        android.R.drawable.ic_media_play
+                                                                          )
+                            }
+
+                            else -> {}
                         }
                     }
 
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
-                        binding.btnAudioPlayPause.setImageResource(
-                                if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
-                                                                  )
+                        if (exoPlayer?.playbackState != Player.STATE_BUFFERING) {
+                            binding.btnAudioPlayPause.setImageResource(
+                                    if (isPlaying) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+                                                                      )
+                        }
+                        if (isPlaying && videoExoPlayer?.isPlaying == true) {
+                            videoExoPlayer?.pause()
+                        }
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        val causeMsg = error.cause?.message ?: "unknown"
+                        Log.e(
+                                "BALLET_API_RAW",
+                                "Audio Player Error on track $currentMediaItemIndex: code=${error.errorCodeName}(${error.errorCode}), msg=${error.message}, cause=$causeMsg",
+                                error
+                             )
+                        binding.tvAudioStatus.text = getString(R.string.audio_track_unavailable)
+                        binding.tvAudioStatus.isVisible = true
+
+                        val isHttp404 = causeMsg.contains("404") ||
+                                        error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
+                                        causeMsg.contains("Not Found", ignoreCase = true)
+
+                        val failedIdx = currentMediaItemIndex
+                        if (isHttp404 && failedIdx in playableSounds.indices) {
+                            val failedTrack = playableSounds[failedIdx]
+                            lifecycleScope.launch {
+                                repository.markEuropeanaRecordUnplayable(failedTrack.europeanaId)
+                            }
+                        }
+
+                        if (hasNextMediaItem()) {
+                            seekToNextMediaItem()
+                            prepare()
+                            play()
+                        }
+                        else {
+                            stop()
+                            binding.btnAudioPlayPause.isEnabled = false
+                            binding.btnAudioPlayPause.alpha = 0.5f
+                            binding.btnAudioPlayPause.setImageResource(
+                                    android.R.drawable.ic_media_play
+                                                                      )
+                            binding.tvAudioStatus.text = getString(R.string.audio_playback_failed)
+                            binding.tvAudioStatus.isVisible = true
+                        }
                     }
                 })
             }
@@ -812,6 +932,7 @@ class DetailActivity : AppCompatActivity() {
                                                             )
                 binding.tvAudioProvider.text =
                         firstTrack.dataProvider ?: getString(R.string.europeana_sounds_default)
+                binding.ivAudioThumbnail.loadUrl(firstTrack.previewUrl)
             }
         }
 
@@ -829,11 +950,177 @@ class DetailActivity : AppCompatActivity() {
         }
 
         binding.btnAudioPrev.setOnClickListener {
-            exoPlayer?.seekToPrevious()
+            exoPlayer?.let { player ->
+                if (player.mediaItemCount > 0) {
+                    val currentIdx = player.currentMediaItemIndex
+                    val targetIdx =
+                            if (currentIdx > 0) currentIdx - 1 else player.mediaItemCount - 1
+                    binding.tvAudioStatus.text = getString(R.string.audio_buffering)
+                    binding.tvAudioStatus.isVisible = true
+                    binding.btnAudioPlayPause.isEnabled = false
+                    binding.btnAudioPlayPause.alpha = 0.5f
+                    binding.btnAudioPlayPause.setImageResource(android.R.drawable.ic_menu_rotate)
+                    player.seekTo(targetIdx, 0)
+                    player.prepare()
+                    player.play()
+                }
+            }
         }
 
         binding.btnAudioNext.setOnClickListener {
-            exoPlayer?.seekToNext()
+            exoPlayer?.let { player ->
+                if (player.mediaItemCount > 0) {
+                    val currentIdx = player.currentMediaItemIndex
+                    val targetIdx =
+                            if (currentIdx < player.mediaItemCount - 1) currentIdx + 1 else 0
+                    binding.tvAudioStatus.text = getString(R.string.audio_buffering)
+                    binding.tvAudioStatus.isVisible = true
+                    binding.btnAudioPlayPause.isEnabled = false
+                    binding.btnAudioPlayPause.alpha = 0.5f
+                    binding.btnAudioPlayPause.setImageResource(android.R.drawable.ic_menu_rotate)
+                    player.seekTo(targetIdx, 0)
+                    player.prepare()
+                    player.play()
+                }
+            }
+        }
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun setupVideoPlayer(playableVideos: List<EuropeanaEntity>) {
+        if (playableVideos.isEmpty()) {
+            binding.layoutVideoSection.visibility = View.GONE
+            return
+        }
+
+        if (videoExoPlayer == null) {
+            val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+                    .setUserAgent(
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 BalletReference/1.0"
+                                 )
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(20000)
+                    .setReadTimeoutMs(20000)
+
+            val mediaSourceFactory = DefaultMediaSourceFactory(this)
+                    .setDataSourceFactory(httpDataSourceFactory)
+
+            videoExoPlayer = ExoPlayer.Builder(this)
+                    .setMediaSourceFactory(mediaSourceFactory)
+                    .build().apply {
+                        addListener(object : Player.Listener {
+                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                                val currentIdx = currentMediaItemIndex
+                                if (currentIdx in playableVideos.indices) {
+                                    val video = playableVideos[currentIdx]
+                                    binding.tvVideoTitle.text = if (playableVideos.size > 1) {
+                                        getString(
+                                                R.string.audio_track_format, currentIdx + 1,
+                                                playableVideos.size, video.title
+                                                 )
+                                    }
+                                    else {
+                                        video.title
+                                    }
+                                    binding.tvVideoProvider.text = video.dataProvider ?: getString(
+                                            R.string.europeana_archive_default
+                                                                                                  )
+                                }
+                            }
+
+                            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                                if (isPlaying && exoPlayer?.isPlaying == true) {
+                                    exoPlayer?.pause()
+                                }
+                            }
+
+                            override fun onPlayerError(error: PlaybackException) {
+                                val causeMsg = error.cause?.message ?: "unknown"
+                                Log.e(
+                                        "BALLET_API_RAW",
+                                        "Video Player Error on track $currentMediaItemIndex: code=${error.errorCodeName}(${error.errorCode}), msg=${error.message}, cause=$causeMsg",
+                                        error
+                                     )
+
+                                val isHttp404 = causeMsg.contains("404") ||
+                                                error.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ||
+                                                causeMsg.contains("Not Found", ignoreCase = true)
+
+                                val failedIdx = currentMediaItemIndex
+                                if (isHttp404 && failedIdx in playableVideos.indices) {
+                                    val failedVideo = playableVideos[failedIdx]
+                                    lifecycleScope.launch {
+                                        repository.markEuropeanaRecordUnplayable(
+                                                failedVideo.europeanaId
+                                                                                )
+                                    }
+                                }
+                                if (hasNextMediaItem()) {
+                                    seekToNextMediaItem()
+                                    prepare()
+                                    play()
+                                }
+                            }
+                        })
+                    }
+            binding.playerViewVideo.player = videoExoPlayer
+        }
+
+        videoExoPlayer?.let { player ->
+            player.stop()
+            player.clearMediaItems()
+
+            val mediaItems = playableVideos.mapNotNull { video ->
+                val url = video.highResUrl ?: video.previewUrl
+                url?.takeIf { u -> u.isNotBlank() }?.let { u ->
+                    val builder = MediaItem.Builder().setUri(u.toUri())
+                    val cleanUrl = u.substringBefore('?').lowercase()
+                    when {
+                        cleanUrl.endsWith(".mpd") -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
+                        cleanUrl.endsWith(".m3u8") -> builder.setMimeType(
+                                MimeTypes.APPLICATION_M3U8
+                                                                         )
+
+                        cleanUrl.endsWith(".mp4") -> builder.setMimeType(MimeTypes.VIDEO_MP4)
+                        cleanUrl.endsWith(".webm") -> builder.setMimeType(MimeTypes.VIDEO_WEBM)
+                    }
+                    builder.build()
+                }
+            }
+
+            if (mediaItems.isNotEmpty()) {
+                try {
+                    player.setMediaItems(mediaItems)
+                    player.prepare()
+                }
+                catch (e: Exception) {
+                    Log.e(
+                            "BALLET_API_RAW",
+                            "CRITICAL: Exception during video player preparation: ${e.message}", e
+                         )
+                }
+            }
+
+            if (playableVideos.isNotEmpty()) {
+                val firstVideo = playableVideos[0]
+                binding.tvVideoTitle.text = if (playableVideos.size > 1) {
+                    getString(R.string.audio_track_format, 1, playableVideos.size, firstVideo.title)
+                }
+                else {
+                    firstVideo.title
+                }
+                binding.tvVideoProvider.text =
+                        firstVideo.dataProvider ?: getString(R.string.europeana_archive_default)
+            }
+
+            if (playableVideos.size > 1) {
+                binding.layoutVideoControls.visibility = View.VISIBLE
+                binding.btnVideoPrev.setOnClickListener { player.seekToPrevious() }
+                binding.btnVideoNext.setOnClickListener { player.seekToNext() }
+            }
+            else {
+                binding.layoutVideoControls.visibility = View.GONE
+            }
         }
     }
 
@@ -938,15 +1225,24 @@ class DetailActivity : AppCompatActivity() {
         binding.detailLayoutError.visibility = View.VISIBLE
     }
 
+    override fun onPause() {
+        super.onPause()
+        videoExoPlayer?.pause()
+    }
+
     override fun onStop() {
         super.onStop()
         exoPlayer?.release()
         exoPlayer = null
+        videoExoPlayer?.release()
+        videoExoPlayer = null
     }
 
     override fun onDestroy() {
         super.onDestroy()
         exoPlayer?.release()
         exoPlayer = null
+        videoExoPlayer?.release()
+        videoExoPlayer = null
     }
 }

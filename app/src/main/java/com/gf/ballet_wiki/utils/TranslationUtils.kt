@@ -120,6 +120,20 @@ object TranslationManager {
             return
         }
 
+        var delivered = false
+        fun safeOnTranslated(text: String) {
+            if (!delivered) {
+                delivered = true
+                onTranslated(text)
+            }
+        }
+
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        val timeoutRunnable = Runnable {
+            safeOnTranslated(originalText)
+        }
+        handler.postDelayed(timeoutRunnable, 3000L)
+
         val targetLangTag =
                 TranslateLanguage.fromLanguageTag(activeLang) ?: TranslateLanguage.SPANISH
         val sourceLangTag =
@@ -138,18 +152,27 @@ object TranslationManager {
         modelManager.isModelDownloaded(model).addOnSuccessListener { isDownloaded ->
             if (isDownloaded) {
                 translator.translateStringWithCache(
-                        originalText, activeLang, sessionManager, onTranslated
-                                                   )
+                        originalText, activeLang, sessionManager
+                                                   ) { text ->
+                    handler.removeCallbacks(timeoutRunnable)
+                    safeOnTranslated(text)
+                }
             }
             else if (isWifiConnected(context)) {
                 val conditions = DownloadConditions.Builder().requireWifi().build()
                 translator.downloadModelIfNeeded(conditions)
                         .addOnSuccessListener {
                             translator.translateStringWithCache(
-                                    originalText, activeLang, sessionManager, onTranslated
-                                                               )
+                                    originalText, activeLang, sessionManager
+                                                               ) { text ->
+                                handler.removeCallbacks(timeoutRunnable)
+                                safeOnTranslated(text)
+                            }
                         }
-                        .addOnFailureListener { onTranslated(originalText) }
+                        .addOnFailureListener {
+                            handler.removeCallbacks(timeoutRunnable)
+                            safeOnTranslated(originalText)
+                        }
             }
             else {
                 showDownloadDialogIfNeeded(
@@ -159,16 +182,27 @@ object TranslationManager {
                             translator.downloadModelIfNeeded()
                                     .addOnSuccessListener {
                                         translator.translateStringWithCache(
-                                                originalText, activeLang, sessionManager,
-                                                onTranslated
-                                                                           )
+                                                originalText, activeLang, sessionManager
+                                                                           ) { text ->
+                                            handler.removeCallbacks(timeoutRunnable)
+                                            safeOnTranslated(text)
+                                        }
                                     }
-                                    .addOnFailureListener { onTranslated(originalText) }
+                                    .addOnFailureListener {
+                                        handler.removeCallbacks(timeoutRunnable)
+                                        safeOnTranslated(originalText)
+                                    }
                         },
-                        onCancelled = { onTranslated(originalText) }
+                        onCancelled = {
+                            handler.removeCallbacks(timeoutRunnable)
+                            safeOnTranslated(originalText)
+                        }
                                           )
             }
-        }.addOnFailureListener { onTranslated(originalText) }
+        }.addOnFailureListener {
+            handler.removeCallbacks(timeoutRunnable)
+            safeOnTranslated(originalText)
+        }
     }
 
     fun translateList(
@@ -220,12 +254,17 @@ object TranslationManager {
             return
         }
 
-        val paragraphs = originalText.split("\n\n")
+        val paragraphs = originalText.split(Regex("\n\n+"))
         if (paragraphs.size <= 1) {
             translate(originalText)
                 .addOnSuccessListener { translatedText ->
-                    sessionManager.cacheTranslation(originalText, activeLang, translatedText)
-                    onTranslated(translatedText)
+                    if (translatedText.isNotBlank()) {
+                        sessionManager.cacheTranslation(originalText, activeLang, translatedText)
+                        onTranslated(translatedText)
+                    }
+                    else {
+                        onTranslated(originalText)
+                    }
                 }
                     .addOnFailureListener { onTranslated(originalText) }
         }

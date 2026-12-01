@@ -44,5 +44,8 @@ data class EuropeanaEntity(
         val country: String? = null,
 
         @ColumnInfo(name = "europeana_page_url")
-        val europeanaPageUrl: String? = null
+        val europeanaPageUrl: String? = null,
+
+        @ColumnInfo(name = "is_playable", defaultValue = "1")
+        val isPlayable: Boolean = true
                           )

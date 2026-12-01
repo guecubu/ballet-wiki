@@ -797,6 +797,48 @@
                     android:textStyle="bold"
                     android:visibility="gone" />
 
+                <!-- Europeana Loading/Status Card -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardEuropeanaStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="8dp"
+                    android:layout_marginTop="8dp"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/ballet_surface_container"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="2dp"
+                    app:strokeColor="@color/ballet_stroke_outline"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="16dp">
+
+                        <ProgressBar
+                            android:id="@+id/pbEuropeanaLoading"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
+                            android:layout_marginEnd="12dp"
+                            android:indeterminate="true"
+                            android:indeterminateTint="@color/ballet_gold_primary" />
+
+                        <TextView
+                            android:id="@+id/tvEuropeanaStatusText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="@string/loading_multimedia"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            android:textColor="@color/ballet_text_high_emphasis" />
+
+                    </LinearLayout>
+
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- Module 1: Image Gallery -->
                 <TextView
                     android:id="@+id/tvImageGalleryHeader"
@@ -857,25 +899,53 @@
                             android:orientation="vertical"
                             android:padding="12dp">
 
-                            <TextView
-                                android:id="@+id/tvAudioCurrentTrack"
+                            <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="2"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="@color/ballet_text_high_emphasis"
-                                android:textStyle="bold"
-                                tools:text="Pista 1 de 3 — Recording title" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
 
-                            <TextView
-                                android:id="@+id/tvAudioProvider"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textAppearance="?attr/textAppearanceBodySmall"
-                                android:textColor="@color/ballet_gold_primary"
-                                tools:text="National Library of France" />
+                                <com.google.android.material.imageview.ShapeableImageView
+                                    android:id="@+id/ivAudioThumbnail"
+                                    android:layout_width="52dp"
+                                    android:layout_height="52dp"
+                                    android:layout_marginEnd="12dp"
+                                    android:contentDescription="@string/app_name"
+                                    android:scaleType="centerCrop"
+                                    android:src="@drawable/bg_image_placeholder"
+                                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small"
+                                    app:strokeColor="@color/ballet_stroke_outline"
+                                    app:strokeWidth="1dp" />
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/tvAudioCurrentTrack"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:maxLines="2"
+                                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                                        android:textColor="@color/ballet_text_high_emphasis"
+                                        android:textStyle="bold"
+                                        tools:text="Pista 1 de 3 — Recording title" />
+
+                                    <TextView
+                                        android:id="@+id/tvAudioProvider"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:textAppearance="?attr/textAppearanceBodySmall"
+                                        android:textColor="@color/ballet_gold_primary"
+                                        tools:text="National Library of France" />
+
+                                </LinearLayout>
+
+                            </LinearLayout>
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -916,6 +986,17 @@
 
                             </LinearLayout>
 
+                            <TextView
+                                android:id="@+id/tvAudioStatus"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:gravity="center"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="@color/ballet_gold_primary"
+                                android:visibility="gone"
+                                tools:text="Conectando audio…" />
+
                         </LinearLayout>
 
                     </com.google.android.material.card.MaterialCardView>
@@ -939,6 +1020,93 @@
                         android:text="@string/section_video_recordings"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         android:textStyle="bold" />
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cardVideoPlayer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        app:cardBackgroundColor="@color/ballet_surface_container"
+                        app:cardCornerRadius="12dp"
+                        app:cardElevation="2dp"
+                        app:strokeColor="@color/ballet_stroke_outline"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <androidx.media3.ui.PlayerView
+                                android:id="@+id/playerViewVideo"
+                                android:layout_width="match_parent"
+                                android:layout_height="210dp"
+                                android:background="@android:color/black"
+                                app:resize_mode="fit"
+                                app:surface_type="surface_view"
+                                app:use_controller="true" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:padding="12dp">
+
+                                <TextView
+                                    android:id="@+id/tvVideoTitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:maxLines="2"
+                                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                                    android:textColor="@color/ballet_text_high_emphasis"
+                                    android:textStyle="bold"
+                                    tools:text="Video Title" />
+
+                                <TextView
+                                    android:id="@+id/tvVideoProvider"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textAppearance="?attr/textAppearanceBodySmall"
+                                    android:textColor="@color/ballet_gold_primary"
+                                    tools:text="Archivio Luce" />
+
+                                <LinearLayout
+                                    android:id="@+id/layoutVideoControls"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="8dp"
+                                    android:gravity="center"
+                                    android:orientation="horizontal"
+                                    android:visibility="gone">
+
+                                    <ImageButton
+                                        android:id="@+id/btnVideoPrev"
+                                        android:layout_width="40dp"
+                                        android:layout_height="40dp"
+                                        android:background="?attr/selectableItemBackgroundBorderless"
+                                        android:contentDescription="@string/app_name"
+                                        android:src="@android:drawable/ic_media_previous"
+                                        app:tint="@color/ballet_gold_primary" />
+
+                                    <ImageButton
+                                        android:id="@+id/btnVideoNext"
+                                        android:layout_width="40dp"
+                                        android:layout_height="40dp"
+                                        android:layout_marginStart="16dp"
+                                        android:background="?attr/selectableItemBackgroundBorderless"
+                                        android:contentDescription="@string/app_name"
+                                        android:src="@android:drawable/ic_media_next"
+                                        app:tint="@color/ballet_gold_primary" />
+
+                                </LinearLayout>
+
+                            </LinearLayout>
+
+                        </LinearLayout>
+
+                    </com.google.android.material.card.MaterialCardView>
 
                 </LinearLayout>
 

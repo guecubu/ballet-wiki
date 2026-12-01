@@ -57,8 +57,8 @@ object CoilImageLoader {
 }
 
 fun ImageView.loadUrl(url: String?, placeholderResId: Int = R.drawable.bg_image_placeholder) {
-    this.dispose()
     if (url.isNullOrBlank()) {
+        this.dispose()
         setImageResource(placeholderResId)
         return
     }
@@ -75,9 +75,9 @@ fun ImageView.loadUrlWithThumbnail(
         thumbnailUrl: String?,
         placeholderResId: Int = R.drawable.bg_image_placeholder
                                   ) {
-    this.dispose()
     val primaryUrl = highResUrl?.takeIf { it.isNotBlank() } ?: thumbnailUrl
     if (primaryUrl.isNullOrBlank()) {
+        this.dispose()
         setImageResource(placeholderResId)
         return
     }

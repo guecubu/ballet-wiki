@@ -85,4 +85,9 @@
     <string name="europeana_archive_default">Europeana Archive</string>
     <string name="audio_track_format">Track %1$d of %2$d — %3$s</string>
     <string name="creators_format">%1$s • %2$s</string>
+    <string name="audio_buffering">Connecting audio…</string>
+    <string name="audio_track_unavailable">Track not available on source server. Skipping…</string>
+    <string name="audio_playback_failed">Could not play multimedia file</string>
+    <string name="loading_multimedia">Searching multimedia collection in Europeana…</string>
+    <string name="no_multimedia_found">No multimedia files found for this work in Europeana.</string>
 </resources>

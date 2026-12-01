@@ -95,10 +95,16 @@ class BalletRepository(
 
     suspend fun getBalletById(id: Int): Result<BalletDto> = withContext(Dispatchers.IO) {
         try {
+            Log.d(RAW_TAG, "Fetching ballet by ID: $id")
             val item = try {
                 balletApi.getBalletById(id)
             }
             catch (e: Exception) {
+                Log.w(
+                        RAW_TAG,
+                        "getBalletById($id) failed: ${e.message}. Attempting fallback via getBallets()",
+                        e
+                     )
                 val fullList = balletApi.getBallets()
                 fullList.firstOrNull { it.id == id } ?: throw e
             }
@@ -109,7 +115,7 @@ class BalletRepository(
                             cachedRecords.firstOrNull { !it.highResUrl.isNullOrBlank() }?.highResUrl
                             ?: cachedRecords.firstOrNull { !it.previewUrl.isNullOrBlank() }?.previewUrl
                     if (!fallbackImg.isNullOrBlank()) {
-                        item.copy() // TODO: aplicar el fallback en multimedia.coverImageUrl
+                        item.copy()
                     }
                     else item
                 }
@@ -117,11 +123,13 @@ class BalletRepository(
                     item
                 }
             }
-            catch (_: Exception) {
+            catch (e: Exception) {
+                Log.w(RAW_TAG, "Error enriching ballet $id cover image: ${e.message}", e)
                 item
             }
             Result.success(enrichedItem)
         } catch (e: Exception) {
+            Log.e(RAW_TAG, "GET BALLET BY ID ERROR for ID $id: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -154,20 +162,33 @@ class BalletRepository(
 
                 // Filter for usable and playable items, then update Room cache
                 if (workId != -1) {
+                    val existingRecords =
+                            europeanaDao.getRecordsForWork(workId).associateBy { it.europeanaId }
                     val usefulEntities = mutableListOf<EuropeanaEntity>()
                     items.forEachIndexed { idx, item ->
                         val mediaType = (item.type ?: "IMAGE").uppercase().trim()
                         val directMedia =
-                                item.isShownBy?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                                item.isShownBy?.firstOrNull { it.isNotBlank() }?.trim()
+                                ?: item.isShownAt?.firstOrNull { it.isNotBlank() }?.trim()
+                                        .orEmpty()
                         val previewMedia =
                                 item.edmPreview?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                        val eurId = item.id.ifBlank { "eur_${workId}_$idx" }
+                        val prevRecord = existingRecords[eurId]
 
                         when (mediaType) {
                             "SOUND", "AUDIO" -> {
                                 if (isPlayableAudio(directMedia)) {
+                                    val isStillPlayable =
+                                            if (prevRecord != null && !prevRecord.isPlayable && prevRecord.highResUrl == directMedia) {
+                                                false
+                                            }
+                                            else {
+                                                true
+                                            }
                                     usefulEntities.add(
                                             EuropeanaEntity(
-                                                    europeanaId = item.id.ifBlank { "eur_${workId}_$idx" },
+                                                    europeanaId = eurId,
                                                     workId = workId,
                                                     title = item.title?.firstOrNull().orEmpty(),
                                                     creator = item.dcCreator?.firstOrNull(),
@@ -180,7 +201,8 @@ class BalletRepository(
                                                     mediaType = "SOUND",
                                                     year = item.year?.firstOrNull(),
                                                     country = item.country?.firstOrNull(),
-                                                    europeanaPageUrl = item.guid
+                                                    europeanaPageUrl = item.guid,
+                                                    isPlayable = isStillPlayable
                                                            )
                                                       )
                                 }
@@ -188,9 +210,16 @@ class BalletRepository(
 
                             "VIDEO" -> {
                                 if (isPlayableVideo(directMedia)) {
+                                    val isStillPlayable =
+                                            if (prevRecord != null && !prevRecord.isPlayable && prevRecord.highResUrl == directMedia) {
+                                                false
+                                            }
+                                            else {
+                                                true
+                                            }
                                     usefulEntities.add(
                                             EuropeanaEntity(
-                                                    europeanaId = item.id.ifBlank { "eur_${workId}_$idx" },
+                                                    europeanaId = eurId,
                                                     workId = workId,
                                                     title = item.title?.firstOrNull().orEmpty(),
                                                     creator = item.dcCreator?.firstOrNull(),
@@ -203,7 +232,8 @@ class BalletRepository(
                                                     mediaType = "VIDEO",
                                                     year = item.year?.firstOrNull(),
                                                     country = item.country?.firstOrNull(),
-                                                    europeanaPageUrl = item.guid
+                                                    europeanaPageUrl = item.guid,
+                                                    isPlayable = isStillPlayable
                                                            )
                                                       )
                                 }
@@ -215,7 +245,7 @@ class BalletRepository(
                                 if (!highResImg.isNullOrBlank() || previewImg.isNotBlank()) {
                                     usefulEntities.add(
                                             EuropeanaEntity(
-                                                    europeanaId = item.id.ifBlank { "eur_${workId}_$idx" },
+                                                    europeanaId = eurId,
                                                     workId = workId,
                                                     title = item.title?.firstOrNull().orEmpty(),
                                                     creator = item.dcCreator?.firstOrNull(),
@@ -228,7 +258,8 @@ class BalletRepository(
                                                     mediaType = "IMAGE",
                                                     year = item.year?.firstOrNull(),
                                                     country = item.country?.firstOrNull(),
-                                                    europeanaPageUrl = item.guid
+                                                    europeanaPageUrl = item.guid,
+                                                    isPlayable = true
                                                            )
                                                       )
                                 }
@@ -257,6 +288,27 @@ class BalletRepository(
             Dispatchers.IO
                                                                                            ) {
         europeanaDao.getRecordsForWork(workId)
+    }
+
+    fun getEuropeanaRecordsFlow(workId: Int): kotlinx.coroutines.flow.Flow<List<EuropeanaEntity>> {
+        return europeanaDao.getRecordsFlowForWork(workId)
+    }
+
+    fun isEuropeanaFetchCompleted(workId: Int): Boolean {
+        return sessionManager.getEuropeanaLastQueryTime(workId) > 0L
+    }
+
+    suspend fun markEuropeanaRecordUnplayable(europeanaId: String) = withContext(Dispatchers.IO) {
+        europeanaDao.markAsUnplayable(europeanaId)
+    }
+
+    suspend fun resetAudioPlayableState(workId: Int = -1) = withContext(Dispatchers.IO) {
+        if (workId == -1) {
+            europeanaDao.resetAllPlayable()
+        }
+        else {
+            europeanaDao.resetPlayableForWork(workId)
+        }
     }
 
     // --- Remote + Local Room: Open Opus API ---

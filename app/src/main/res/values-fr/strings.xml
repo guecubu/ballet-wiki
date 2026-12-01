@@ -85,4 +85,9 @@
     <string name="europeana_archive_default">Europeana Archive</string>
     <string name="audio_track_format">Piste %1$d sur %2$d — %3$s</string>
     <string name="creators_format">%1$s • %2$s</string>
+    <string name="audio_buffering">Connexion audio…</string>
+    <string name="audio_track_unavailable">Piste non disponible sur le serveur source. Passage à la suivante…</string>
+    <string name="audio_playback_failed">Impossible de lire le fichier multimédia</string>
+    <string name="loading_multimedia">Recherche de la collection multimédia dans Europeana…</string>
+    <string name="no_multimedia_found">Aucun fichier multimédia trouvé pour cette œuvre dans Europeana.</string>
 </resources>
