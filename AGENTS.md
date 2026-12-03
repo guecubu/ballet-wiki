@@ -2,23 +2,27 @@
 
 ## Misión
 
-Desarrollar un MVP Android llamado provisionalmente Ballet Reference: catálogo de obras de ballet
+Desarrollar la aplicación Android de producción **En Pointe**: catálogo de obras de ballet
 clásico, búsqueda, detalle, favoritos, notas personales y visualización de texto original/traducido.
 
-## Restricciones no negociables
+## Restricciones y directrices de producción
 
-- Usar Kotlin, Android Views, XML y ViewBinding.
-- No usar Jetpack Compose.
-- Mantener el proyecto compatible con su configuración actual de Gradle, Kotlin, AGP y minSdk.
-  Inspeccionar versiones antes de proponer cambios.
-- No añadir dependencias ni actualizar versiones sin justificarlo y pedir aprobación.
+- Usar Kotlin, Jetpack Compose y Material 3.
+- Adoptar Single-Activity Architecture con Compose Navigation.
+- Durante la migración, actualizar las herramientas y dependencias a las versiones más recientes y
+  recomendadas por la comunidad para garantizar escalabilidad y visión de futuro.
+- Incorporar e integrar tests (unitarios, de repositorio/ViewModel y de UI/Compose) en **cada tarea
+  y fase** utilizando las librerías estándar de la industria (JUnit, MockK, Turbine, Coroutines
+  Test, Compose UI Test).
+- **Regla estricta de fases**: Se ejecutará única y exclusivamente **UNA FASE POR TURNO**, sin
+  importar si algún comentario del usuario pudiera interpretarse como autorización para realizar
+  múltiples fases a la vez.
 - No inventar APIs, endpoints, propiedades, datos de obras ni condiciones de uso.
 - No modificar archivos fuera del alcance de la tarea.
-- No crear capas, clases, interfaces o recursos XML sin una necesidad demostrable.
+- No crear capas, clases o interfaces sin una necesidad demostrable.
 - No introducir credenciales en el código ni en Git. Si una fuente requiere clave, documentar el
   procedimiento de configuración y usar configuración local no versionada cuando corresponda.
-- Los textos visibles deben residir en recursos `strings.xml`; colores, dimensiones y estilos deben
-  usar recursos XML.
+- Los textos visibles deben residir en recursos `strings.xml`.
 - Mantener los textos originales recibidos de la traducción o fuente. La traducción de ML Kit es una
   representación de presentación, no una sustitución del dato original.
 - Mantener notas del usuario sin traducir automáticamente ni alterar su contenido.
@@ -28,31 +32,116 @@ clásico, búsqueda, detalle, favoritos, notas personales y visualización de te
 
 ## Arquitectura objetivo
 
-MVVM sencilla con separación razonable entre UI, ViewModel, repositorio, Room/DAO y cliente Retrofit
-de la API propia, una vez recibido y aprobado su contrato. No aplicar abstracciones ceremoniales.
-Las decisiones finales deben respetar el proyecto existente. No asumir endpoints, autenticación,
-campos, límites ni errores antes de recibir las especificaciones.
+MVVM / MVI limpia y reactiva con Jetpack Compose en UI, ViewModels exponiendo `StateFlow`,
+repositorio,
+Room/DAO para persistencia local y cliente Retrofit para servicios remotos. Sin abstracciones
+innecesarias.
+Diseñada para producción, mantenibilidad, escalabilidad y testabilidad.
 
 ## Persistencia
 
 - Room sobre SQLite: obras, favoritos, notas y metadatos de consulta/caché.
-- SharedPreferences: preferencias sencillas y al menos un valor persistente requerido por la
-  práctica, por ejemplo `last_viewed_work_id` o idioma de visualización.
+- SharedPreferences: preferencias sencillas y al menos un valor persistente, por ejemplo
+  `last_viewed_work_id` o idioma de visualización.
 - No guardar listas de obras ni notas en SharedPreferences.
 - No confundir preferencia persistente con sesión temporal en memoria.
 - Los datos personales no deben caducar automáticamente.
 
-## Requisitos académicos obligatorios
+## Arquitectura, Testing y Estándares de Producción
 
-- Al menos tres Activities funcionales.
-- Pasar un extra de Intent entre Activities, recuperarlo y utilizarlo.
-- Al menos un AlertDialog en respuesta a una acción del usuario.
-- Guardar al menos un valor con SharedPreferences.
-- Tabla (s) SQLite gestionadas mediante Room.
-- Llamadas REST mediante Retrofit.
-- RecyclerView con al menos un evento de clic por celda implementado con lambda/callback.
-- Mejoras: menú de AppBar, recursos localizados (español como idioma inicial) y ViewBinding.
-- Usar componentes de texto Material cuando sean compatibles con el proyecto y aporten valor.
+- Single-Activity (`MainActivity`) con navegación declarativa (`NavHost` / `navigation-compose`).
+- Gestores de estado dedicados (`ViewModel`) con `StateFlow` y `collectAsStateWithLifecycle()`.
+- Componentes de UI modernos de Jetpack Compose y Material 3 (`LazyColumn`, `LazyVerticalGrid`,
+  `TopAppBar`, `ModalBottomSheet`, `AlertDialog` composable).
+- Cobertura de pruebas integrada en cada fase (Unit Tests de ViewModel/Repository con MockK/Turbine,
+  UI Tests con Compose Test Rule).
+- Room gestionado con Coroutines y Flow para reactividad.
+- Retrofit con adaptadores suspend/coroutines para llamadas REST.
+- Carga eficiente de imágenes remotas mediante `Coil`.
+
+## Scaffolding Oficial y Estructura de Paquetes Acordada
+
+Para prevenir la duplicidad de componentes y mantener una arquitectura limpia y escalable sin
+sobreingeniería:
+
+```
+com.gf.ballet_wiki/
+├── data/                         # Capa de datos (Room, Retrofit, Repositorios)
+│   ├── local/
+│   ├── remote/
+│   └── repository/
+├── navigation/                   # Navegación Compose centralizada (NavGraph, Screen)
+├── screens/                      # Pantallas funcionales (solo 3 archivos por pantalla)
+│   ├── catalog/                  # CatalogScreen.kt, CatalogViewModel.kt, CatalogState.kt
+│   ├── detail/                   # DetailScreen.kt, DetailViewModel.kt, DetailState.kt
+│   └── notes/                    # NotesScreen.kt, NotesViewModel.kt, NotesState.kt
+├── ui/                           # Sistema visual unificado
+│   ├── theme/                    # Color.kt, Type.kt, Theme.kt (Material 3)
+│   └── components/               # ÚNICO punto centralizado para componentes UI reutilizables
+└── utils/                        # Utilidades generales (ML Kit, SessionManager, etc.)
+```
+
+**Reglas del Scaffolding:**
+
+1. **Un solo paquete de componentes (`ui/components/`):** Todos los componentes visuales
+   reutilizables (tarjetas, chips, barras de búsqueda, visores, diálogos) deben residir en
+   `ui/components/`. Queda prohibido crear carpetas `components` dentro de los paquetes de pantalla
+   individuales para evitar código duplicado.
+2. **Estructura limpia en `screens/`:** Cada pantalla contiene exclusivamente su `Screen.kt`,
+   `ViewModel.kt` y `State.kt`.
+3. **Consulta previa:** Si surge un nuevo elemento que no encaje claramente en este modelo, se debe
+   consultar y acordar antes de crear carpetas o archivos fuera de este esquema.
+
+## Nomenclatura y Diseño de Componentes Reutilizables
+
+Para garantizar un código mantenible, escalable y sin sobreingeniería:
+
+1. **Nomenclatura Limpia y sin Prefijos Artificiales:**
+    - Descartados totalmente los prefijos de marca (`EnPointe...`) o genéricos (`App...`).
+    - Los composables en `ui/components/` se nombran en `PascalCase` con nombres descriptivos,
+      directos y concisos (`MediaCard`, `SearchBar`, `MediaViewerSheet`, `ConfirmDialog`).
+    - En Compose no hay conflicto de nombres gracias a los imports explícitos (es clara la
+      distinción entre la `Card` nativa de Material 3 y nuestro `MediaCard`).
+
+2. **Criterio de Extracción a `ui/components/` (Naturaleza y Complejidad):**
+    - La extracción no depende de cuántas veces se usa un componente en el presente, sino de su
+      **naturaleza** y de la **limpieza del código**.
+    - Se extrae a `ui/components/`:
+        - Cualquier elemento de naturaleza genérica o recurrente (ej: diálogos de alerta/entrada,
+          BottomSheets, visores de medios).
+        - Cualquier componente que requiera varias funciones auxiliares o configuración visual
+          propia que ensuciaría el archivo principal de la pantalla.
+        - Esto deja a `Screen.kt` concentrado exclusivamente en el layout de la pantalla y la
+          suscripción al estado del ViewModel.
+
+3. **Variantes de Componentes con Parámetros y Valores por Defecto:**
+    - Se evita crear `enums` rígidos o múltiples funciones duplicadas (ej: `HeroCard`,
+      `LandscapeCard`).
+    - Se diseña un **único composable flexible con valores por defecto bien pensados** (ej:
+      `MediaCard(title = ..., aspectRatio = 1.0f, showBadges = false)`).
+    - Las variantes (Hero destacada, Landscape horizontal, Standard a 1 columna) se configuran
+      pasando parámetros diferentes en el momento de instanciar el componente, garantizando cero
+      duplicación de código y máxima flexibilidad.
+
+## Acuerdos Técnicos de Arquitectura y Estado
+
+1. **Inyección de Dependencias Indolora y Futuro-Compatible:**
+    - Se utiliza **inyección por constructor** en todos los ViewModels
+      (`class CatalogViewModel(private val repository: BalletRepository) : ViewModel()`) vinculada a
+      un `AppViewModelProvider` centralizado.
+    - **Mantenibilidad futura:** Evita la complejidad de librerías de DI como Hilt o Koin en este
+      momento, pero permite migrar a Hilt en el futuro añadiendo únicamente anotaciones
+      (`@HiltViewModel` y `@Inject`) sin alterar una sola línea de lógica interna en los ViewModels.
+
+2. **Gestión de Estado Suave sin Parpadeos (`Data Class UiState`):**
+    - El estado de la UI se define mediante un `Data Class` cohesivo (ej: `CatalogState(...)`).
+    - **Experiencia de Usuario:** Garantiza que al buscar, filtrar o refrescar en segundo plano, los
+      componentes (barra de búsqueda, lista cargada previamente y chips) permanezcan visibles sin
+      pantallazos en blanco, parpadeos bruscos o re-renderizados molestos.
+
+3. **Navegación Declarativa basada en Rutas (`navigation-compose`):**
+    - Rutas centralizadas en `ScreenRoutes.kt` con paso de argumentos tipados (`workId: Int`),
+      ofreciendo un modelo mental limpio e intuitivo similar a Vue Router.
 
 ## Control del trabajo
 
